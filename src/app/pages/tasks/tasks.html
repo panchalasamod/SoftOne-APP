@@ -1,0 +1,278 @@
+<div class="page">
+  <header class="topbar">
+    <div>
+      <h1>SoftOne Tasks</h1>
+      <p>Manage your tasks with sorting and filtering</p>
+    </div>
+    <div class="user-area">
+      <span>Signed in as <strong>{{ username }}</strong></span>
+      <button type="button" class="ghost" (click)="logout()">Logout</button>
+    </div>
+  </header>
+
+  <section class="toolbar">
+    <input
+      type="search"
+      placeholder="Search title or description..."
+      [(ngModel)]="search"
+      (keyup.enter)="loadTasks()"
+    />
+
+    <select [(ngModel)]="statusFilter" (ngModelChange)="loadTasks()">
+      <option value="all">All statuses</option>
+      <option value="open">Open</option>
+      <option value="completed">Completed</option>
+    </select>
+
+    <select [(ngModel)]="sortBy" (ngModelChange)="loadTasks()">
+      <option value="id">Sort by Id</option>
+      <option value="title">Title</option>
+      <option value="priority">Priority</option>
+      <option value="dueDate">Due date</option>
+      <option value="status">Status</option>
+      <option value="createdDate">Created</option>
+    </select>
+
+    <label class="checkbox">
+      <input type="checkbox" [(ngModel)]="sortDescending" (ngModelChange)="loadTasks()" />
+      Descending
+    </label>
+  </section>
+
+  <div class="split">
+    <section class="panel list-panel" #listPanel>
+      <div class="panel-header">
+        <h2>Task list</h2>
+        @if (loading()) {
+          <div class="spinner" aria-label="Loading" role="status"></div>
+        } @else {
+          <div class="task-counts" aria-label="Task counts">
+            <span class="count-pill total">{{ totalCount() }} total</span>
+            <span class="count-pill open">{{ openCount() }} open</span>
+            <span class="count-pill reopened">{{ reopenedCount() }} reopened</span>
+            <span class="count-pill completed">{{ completedCount() }} completed</span>
+          </div>
+        }
+      </div>
+
+      @if (tasks().length === 0 && !loading()) {
+        <div class="empty-state">
+          <div class="empty-icon" aria-hidden="true">✓</div>
+          <strong>No tasks found</strong>
+          <p>Try another filter, or create a new task on the right.</p>
+        </div>
+      }
+
+      <ul class="task-list">
+        @for (task of tasks(); track task.id) {
+          <li
+            [class.active]="editingId() === task.id"
+            [class.done]="task.isCompleted"
+            [class.high-priority]="isHighPriority(task)"
+            [class.high-priority-flash]="isHighPriorityFlash(task)"
+          >
+            <button type="button" class="task-main" (click)="selectTask(task)" [disabled]="task.isCompleted">
+              <div class="task-title-row">
+                <strong>{{ task.title }}</strong>
+                <span
+                  class="badge"
+                  [class.done]="task.isCompleted"
+                  [class.reopened]="!task.isCompleted && task.isReOpened"
+                >
+                  {{ statusLabel(task) }}
+                </span>
+              </div>
+              <p>
+                @if (isLongDescription(task) && !isDescriptionExpanded(task.id)) {
+                  {{ descriptionPreview(task) }}
+                } @else {
+                  {{ descriptionText(task) }}
+                }
+              </p>
+              <div class="meta">
+                <span [class]="'priority priority-' + task.priority">
+                  Priority {{ task.priority }}
+                </span>
+                <span>
+                  Due
+                  {{ task.dueDate ? (task.dueDate | date: 'mediumDate') : '—' }}
+                </span>
+                @if (daysLeftLabel(task); as daysLeft) {
+                  <span class="days-left" [class.urgent]="daysLeftUrgent(task)">{{ daysLeft }}</span>
+                }
+              </div>
+            </button>
+            @if (isLongDescription(task)) {
+              <button
+                type="button"
+                class="show-more-btn"
+                (click)="toggleDescription(task, $event)"
+              >
+                {{ isDescriptionExpanded(task.id) ? 'Show less' : 'Show more' }}
+              </button>
+            }
+            <div class="row-actions">
+              <button
+                type="button"
+                class="ghost"
+                (click)="editTask(task)"
+                [disabled]="task.isCompleted"
+                [attr.title]="task.isCompleted ? 'Completed tasks cannot be edited' : 'Edit task'"
+              >
+                Edit
+              </button>
+              <button type="button" class="ghost" (click)="toggleComplete(task)">
+                {{ task.isCompleted ? 'Reopen' : 'Complete' }}
+              </button>
+              <button
+                type="button"
+                class="danger"
+                (click)="deleteTask(task)"
+                [disabled]="task.isCompleted"
+                [attr.title]="task.isCompleted ? 'Completed tasks cannot be deleted' : 'Delete task'"
+              >
+                Delete
+              </button>
+            </div>
+          </li>
+        }
+      </ul>
+    </section>
+
+    <div
+      class="form-panel-slot"
+      [style.minHeight.px]="formPanelFloating() ? formPanelHeight() : null"
+    >
+    <section
+      class="panel form-panel"
+      #formPanel
+      [class.flip-active]="formFlip()"
+      [class.is-floating]="formPanelFloating()"
+    >
+      <div class="form-panel-inner">
+      <div class="panel-header">
+        <h2>{{ editingId() ? 'Update task' : 'New task' }}</h2>
+        @if (loadingEdit()) {
+          <div class="spinner" aria-label="Loading task" role="status"></div>
+        }
+        <button
+          type="button"
+          class="icon-btn"
+          title="New task"
+          aria-label="New task"
+          (click)="startNewTask()"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+        </button>
+      </div>
+
+      <form class="task-form" (ngSubmit)="save()">
+        <label>
+          Title
+          <input name="title" [(ngModel)]="form.title" required maxlength="200" />
+        </label>
+
+        <label>
+          Description
+          <textarea
+            name="description"
+            rows="5"
+            [(ngModel)]="form.description"
+            maxlength="2000"
+          ></textarea>
+        </label>
+
+        <div class="grid-2">
+          <label>
+            Priority (1-5)
+            <input
+              name="priority"
+              type="number"
+              min="1"
+              max="5"
+              [(ngModel)]="form.priority"
+              required
+            />
+          </label>
+
+          <label>
+            Due date
+            <input
+              name="dueDate"
+              type="date"
+              [(ngModel)]="form.dueDate"
+              [min]="minDueDate"
+              required
+            />
+          </label>
+        </div>
+
+        <label class="checkbox">
+          <input name="isCompleted" type="checkbox" [(ngModel)]="form.isCompleted" />
+          Mark as completed
+        </label>
+
+        <div class="form-actions">
+          <button type="submit">{{ editingId() ? 'Update' : 'Create' }}</button>
+          <button type="button" class="ghost" (click)="resetForm()">Clear</button>
+        </div>
+      </form>
+      </div>
+    </section>
+    </div>
+  </div>
+
+  @if (taskToDelete(); as task) {
+    <div class="confirm-backdrop" (click)="cancelDelete()" role="presentation">
+      <div
+        class="confirm-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="delete-dialog-title"
+        (click)="$event.stopPropagation()"
+      >
+        <h3 id="delete-dialog-title">Delete task?</h3>
+        <p>
+          Are you sure you want to delete <strong>"{{ task.title }}"</strong>?
+          This action cannot be undone.
+        </p>
+        <div class="confirm-actions">
+          <button type="button" class="ghost" (click)="cancelDelete()" [disabled]="deleting()">
+            Cancel
+          </button>
+          <button type="button" class="danger" (click)="confirmDelete()" [disabled]="deleting()">
+            {{ deleting() ? 'Deleting...' : 'Delete' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
+  @if (taskToReopen(); as task) {
+    <div class="confirm-backdrop" (click)="cancelReopen()" role="presentation">
+      <div
+        class="confirm-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="reopen-dialog-title"
+        (click)="$event.stopPropagation()"
+      >
+        <h3 id="reopen-dialog-title">Reopen task?</h3>
+        <p>
+          Are you sure you want to reopen <strong>"{{ task.title }}"</strong>?
+          It will move back to your open task list.
+        </p>
+        <div class="confirm-actions">
+          <button type="button" class="ghost" (click)="cancelReopen()" [disabled]="reopening()">
+            Cancel
+          </button>
+          <button type="button" (click)="confirmReopen()" [disabled]="reopening()">
+            {{ reopening() ? 'Reopening...' : 'Reopen' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+</div>

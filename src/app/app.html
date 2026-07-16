@@ -1,0 +1,8 @@
+@if (messages.message(); as msg) {
+  <div class="toast" [class]="msg.type" role="status">
+    {{ msg.text }}
+    <button type="button" (click)="messages.clear()" aria-label="Dismiss">×</button>
+  </div>
+}
+
+<router-outlet />
