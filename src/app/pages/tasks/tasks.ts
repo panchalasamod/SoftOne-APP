@@ -457,17 +457,12 @@ export class Tasks implements OnInit, AfterViewInit, OnDestroy {
     const listRect = listElement.getBoundingClientRect();
     const slot = formElement.parentElement;
     const slotRect = slot?.getBoundingClientRect();
-    const splitRect = listElement.parentElement?.getBoundingClientRect();
     const availableHeight = Math.max(240, window.innerHeight - margin * 2);
     const formHeight = Math.min(this.formPanelHeight() || formElement.offsetHeight, availableHeight);
     const centeredTop = Math.max(margin, (window.innerHeight - formHeight) / 2);
     const listTallerThanViewport = listRect.height > availableHeight;
     const listScrolledPastTop = listRect.top < centeredTop;
     const shouldFloat = listTallerThanViewport && listScrolledPastTop;
-    const listBottomNearViewport = listRect.bottom <= window.innerHeight + margin;
-    const scrollY = window.scrollY;
-    const docHeight = document.documentElement.scrollHeight;
-    const nearPageBottom = scrollY + window.innerHeight >= docHeight - margin;
 
     if (shouldFloat && slotRect) {
       const maxTop = window.innerHeight - formHeight - margin;
@@ -478,10 +473,6 @@ export class Tasks implements OnInit, AfterViewInit, OnDestroy {
       formElement.style.setProperty('--float-width', `${slotRect.width}px`);
       formElement.style.setProperty('--float-max-height', `${availableHeight}px`);
     }
-
-    // #region agent log
-    fetch('http://127.0.0.1:7500/ingest/2678bf2e-01e7-47e6-9c79-07275ab4ac52',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'97e5ee'},body:JSON.stringify({sessionId:'97e5ee',runId:'post-fix',hypothesisId:'A,C',location:'tasks.ts:updateFormPanelFloat',message:'form panel float metrics',data:{scrollY,docHeight,innerHeight:window.innerHeight,listTop:listRect.top,listBottom:listRect.bottom,slotTop:slotRect?.top,slotBottom:slotRect?.bottom,splitBottom:splitRect?.bottom,formHeight,centeredTop,floatTop:shouldFloat?formElement.style.getPropertyValue('--float-top'):null,shouldFloat,listTallerThanViewport,listScrolledPastTop,listBottomNearViewport,nearPageBottom,formPanelFloating:this.formPanelFloating()},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
 
     this.formPanelFloating.set(shouldFloat);
   }
